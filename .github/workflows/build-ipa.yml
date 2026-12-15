@@ -10,7 +10,7 @@ on:
 jobs:
   build-ipa:
     name: Build iOS 15+ IPA (iPhone 7 compatible)
-    runs-on: macos-14
+    runs-on: macos-latest
 
     steps:
       - name: Checkout repository
