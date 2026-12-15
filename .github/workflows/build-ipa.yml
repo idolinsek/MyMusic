@@ -1,0 +1,71 @@
+name: Build MyMusic IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    name: Build iOS 15+ IPA (iPhone 7 compatible)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Run unit tests on iOS Simulator
+        run: |
+          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          data = json.load(sys.stdin)
+          for runtime, devices in data.get('devices', {}).items():
+              if 'iOS' in runtime:
+                  for d in devices:
+                      if d.get('isAvailable') and 'iPhone' in d.get('name', ''):
+                          print(d['udid'])
+                          sys.exit(0)
+          ")
+          if [ -n "$SIM_UDID" ]; then
+            echo "Running tests on simulator $SIM_UDID"
+            xcodebuild test \
+              -project MyMusic.xcodeproj \
+              -scheme MyMusic \
+              -destination "id=$SIM_UDID" \
+              CODE_SIGNING_ALLOWED=NO
+          else
+            echo "No available iPhone simulator found; skipping simulator tests."
+          fi
+
+      - name: Build unsigned Release app for iPhone (arm64, iOS 15.0+)
+        run: |
+          xcodebuild build \
+            -project MyMusic.xcodeproj \
+            -scheme MyMusic \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package MyMusic.ipa
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/MyMusic.app build/ipa/Payload/
+          cd build/ipa
+          zip -r -y ../MyMusic.ipa Payload
+          ls -lh ../MyMusic.ipa
+
+      - name: Upload MyMusic.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyMusic-ipa
+          path: build/MyMusic.ipa
+          retention-days: 30
